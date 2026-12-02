@@ -335,18 +335,6 @@
                     </div>
                 </div>
 
-                <!-- PASO E: Descansos -->
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div class="space-y-2">
-                        <label class="text-xs font-bold uppercase tracking-wider text-zinc-400 block">⏸️ Descanso entre ejercicios</label>
-                        <div id="rest-ex-grid" class="grid grid-cols-4 sm:grid-cols-7 gap-1.5"></div>
-                    </div>
-                    <div class="space-y-2">
-                        <label class="text-xs font-bold uppercase tracking-wider text-zinc-400 block">🎬 Descanso entre videos de YouTube</label>
-                        <div id="rest-yt-grid" class="grid grid-cols-3 sm:grid-cols-6 gap-1.5"></div>
-                    </div>
-                </div>
-
                 <!-- BOTÓN PRINCIPAL COMENZAR -->
                 <div class="pt-2">
                     <button onclick="startGuidedWorkout()" class="w-full py-4 px-6 rounded-2xl bg-red-600 hover:bg-red-500 text-white font-black text-base sm:text-lg tracking-wide uppercase shadow-xl shadow-red-600/25 transition transform active:scale-[0.99] flex items-center justify-center gap-3 pulse-red">
@@ -534,7 +522,6 @@
                             <h3 id="yt-active-title" class="text-base sm:text-lg font-black text-white mt-1">Título del Video</h3>
                         </div>
                         <div class="flex items-center gap-1.5">
-                            <button type="button" onclick="toggleVoice()" class="voice-toggle-btn text-sm bg-zinc-900 hover:bg-zinc-800 px-2.5 py-1.5 rounded-lg border border-zinc-700" title="Silenciar voz">🔊</button>
                             <button type="button" onclick="openYoutubePopupWindow()" class="text-xs bg-zinc-900 hover:bg-zinc-800 text-zinc-200 px-3 py-1.5 rounded-lg border border-zinc-700 font-bold transition" title="Abrir ventana flotante sin salir de la app">
                                 🗔 Ventana Flotante
                             </button>
@@ -578,7 +565,7 @@
 
                 <!-- Biblioteca de Videos Guardados -->
                 <div class="space-y-2">
-                    <h3 class="text-xs font-extrabold uppercase tracking-wider text-zinc-400">Tus Videos por Carpeta (Tocá una carpeta y sumá videos a la fila)</h3>
+                    <h3 class="text-xs font-extrabold uppercase tracking-wider text-zinc-400">Tus Videos Guardados (Toca "+ A la Fila" para encadenarlos)</h3>
                     <div id="youtube-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
                 </div>
             </section>
@@ -708,7 +695,6 @@
                 <button onclick="exitGuidedWorkout()" class="text-xs font-bold text-zinc-400 hover:text-white bg-zinc-900 px-3 py-2 rounded-xl border border-zinc-800">
                     ✕ Salir
                 </button>
-                <button onclick="toggleVoice()" class="voice-toggle-btn text-base bg-zinc-900 hover:bg-zinc-800 px-3 py-1.5 rounded-xl border border-zinc-800" title="Silenciar voz">🔊</button>
                 <div class="flex-1">
                     <div class="flex items-center justify-between text-xs font-mono mb-1.5">
                         <span id="guided-step-indicator" class="text-zinc-300 font-bold">Bloque 1 · Paso 1/12</span>
@@ -1783,9 +1769,6 @@
                 }
             ],
             ytQueue: ['yt_sample_1'],
-            restMode: 'auto',            // 'auto' | segundos entre ejercicios
-            ytRestSec: 30,               // segundos de descanso entre videos de YouTube
-            voiceEnabled: true,          // voz guía
             streakData: {
                 currentStreak: 0,
                 bestStreak: 0,
@@ -1826,7 +1809,6 @@
             renderYtQueue();
             initProgressPhotosDB();
             initCloudSync();
-            renderVoiceButtons();
         });
 
         function loadFromStorage() {
@@ -1860,9 +1842,6 @@
             if (Array.isArray(parsed.customExercises)) appState.customExercises = parsed.customExercises;
             if (Array.isArray(parsed.youtubeWorkouts)) appState.youtubeWorkouts = parsed.youtubeWorkouts;
             if (Array.isArray(parsed.ytQueue)) appState.ytQueue = parsed.ytQueue;
-            if (parsed.restMode === 'auto' || typeof parsed.restMode === 'number') appState.restMode = parsed.restMode;
-            if (typeof parsed.ytRestSec === 'number') appState.ytRestSec = parsed.ytRestSec;
-            if (typeof parsed.voiceEnabled === 'boolean') appState.voiceEnabled = parsed.voiceEnabled;
             if (parsed.streakData) {
                 appState.streakData = { ...appState.streakData, ...parsed.streakData };
                 if (!Array.isArray(appState.streakData.history)) appState.streakData.history = [];
@@ -1894,9 +1873,6 @@
                     customExercises: appState.customExercises,
                     youtubeWorkouts: appState.youtubeWorkouts,
                     ytQueue: appState.ytQueue,
-                    restMode: appState.restMode,
-                    ytRestSec: appState.ytRestSec,
-                    voiceEnabled: appState.voiceEnabled,
                     streakData: appState.streakData
             };
         }
@@ -2068,42 +2044,6 @@
                     </button>
                 `;
             }).join('');
-
-            renderRestSelectors();
-        }
-
-        function renderRestSelectors() {
-            const pill = (active) => `py-1.5 rounded-lg font-mono text-xs font-bold border transition ${
-                active ? 'bg-red-600 border-red-500 text-white' : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-700'}`;
-            const exGrid = document.getElementById('rest-ex-grid');
-            if (exGrid) {
-                exGrid.innerHTML = ['auto', 15, 20, 30, 45, 60, 90].map(v => `
-                    <button type="button" onclick="setRestMode(${v === 'auto' ? "'auto'" : v})" class="${pill(appState.restMode === v)}">
-                        ${v === 'auto' ? 'Auto' : v + 's'}
-                    </button>`).join('');
-            }
-            const ytGrid = document.getElementById('rest-yt-grid');
-            if (ytGrid) {
-                ytGrid.innerHTML = [15, 30, 45, 60, 90, 120].map(v => `
-                    <button type="button" onclick="setYtRest(${v})" class="${pill(appState.ytRestSec === v)}">
-                        ${v}s
-                    </button>`).join('');
-            }
-        }
-
-        function setRestMode(v) {
-            appState.restMode = v;
-            saveToStorage();
-            renderRestSelectors();
-            generateRoutine();
-            showToast(v === 'auto' ? 'Descanso automático según cada ejercicio' : `Descanso entre ejercicios: ${v}s`);
-        }
-
-        function setYtRest(v) {
-            appState.ytRestSec = v;
-            saveToStorage();
-            renderRestSelectors();
-            showToast(`Descanso entre videos: ${v}s`);
         }
 
         function selectWorkoutStyle(id) {
@@ -2294,9 +2234,7 @@
             const scaledExercises = chosenUnique.map(ex => ({
                 ...ex,
                 durationSec: (ex.durationSec || 45) + prog.extraWorkSec,
-                rest: appState.restMode === 'auto'
-                    ? Math.max(20, (ex.rest || 40) - prog.restReductionSec)
-                    : appState.restMode
+                rest: Math.max(20, (ex.rest || 40) - prog.restReductionSec)
             }));
 
             // Dividir en BLOQUES VARIADOS según el estilo elegido (nunca 4 series seguidas del mismo ejercicio)
@@ -2482,19 +2420,6 @@
                 }
             });
 
-            // Cuenta regresiva de preparación antes del primer ejercicio
-            const firstWork = queue.find(q => q.type === 'work');
-            if (firstWork) {
-                queue.unshift({
-                    type: 'prep',
-                    phaseName: 'Preparación',
-                    roundNum: 1,
-                    totalRounds: 1,
-                    ex: firstWork.ex,
-                    duration: 60
-                });
-            }
-
             guidedState.active = true;
             guidedState.queue = queue;
             guidedState.currentIndex = 0;
@@ -2537,17 +2462,7 @@
             const tipEl = document.getElementById('guided-ex-tip');
             const nextBtn = document.getElementById('guided-next-btn');
 
-            if (step.type === 'prep') {
-                phaseBadge.className = 'inline-block text-xs font-black uppercase tracking-widest px-3 py-1 rounded-full bg-amber-500 text-obsidian';
-                phaseBadge.textContent = '⏳ PREPÁRATE';
-                exNameEl.textContent = `Arrancamos con: ${step.ex.name}`;
-                exTargetEl.textContent = `Meta: ${step.ex.reps} · Acomodate y respirá`;
-                timerLabelEl.textContent = 'CUENTA REGRESIVA (ARRANCA SOLO)';
-                tipEl.textContent = step.ex.tip || 'Prepará tu espacio y activá el abdomen.';
-                visualBox.innerHTML = step.ex.customImage
-                    ? `<img src="${step.ex.customImage}" alt="${step.ex.name}" class="max-h-full rounded-2xl object-contain">`
-                    : (SVG_LIBRARY[step.ex.svg] || SVG_LIBRARY.pushup);
-            } else if (step.type === 'work') {
+            if (step.type === 'work') {
                 phaseBadge.className = step.ex.isWarmup
                     ? 'inline-block text-xs font-black uppercase tracking-widest px-3 py-1 rounded-full bg-amber-500 text-obsidian'
                     : 'inline-block text-xs font-black uppercase tracking-widest px-3 py-1 rounded-full bg-red-600 text-white';
@@ -2576,13 +2491,10 @@
                 `;
             }
 
-            nextBtn.textContent = step.type === 'prep'
-                ? 'Empezar ya →'
-                : ((index === guidedState.queue.length - 1) ? 'Finalizar ✓' : 'Siguiente →');
+            nextBtn.textContent = (index === guidedState.queue.length - 1) ? 'Finalizar ✓' : 'Siguiente →';
             document.getElementById('guided-play-pause-btn').textContent = 'Pausar';
 
             updateGuidedTimerDisplay();
-            announceGuidedStep(step);
             startGuidedInterval();
         }
 
@@ -2594,13 +2506,8 @@
                 guidedState.secondsLeft--;
                 updateGuidedTimerDisplay();
 
-                const secs = guidedState.secondsLeft;
-                const curStep = guidedState.queue[guidedState.currentIndex];
-                if (secs === 30 && curStep && curStep.duration > 40) speak('Faltan 30 segundos');
-                else if (secs === 10 && curStep && curStep.duration > 15) speak('10 segundos');
-                if (secs <= 3 && secs > 0) {
+                if (guidedState.secondsLeft <= 3 && guidedState.secondsLeft > 0) {
                     playBeep(660, 0.08, 1);
-                    speak(String(secs));
                 }
 
                 if (guidedState.secondsLeft <= 0) {
@@ -2628,7 +2535,6 @@
 
         function toggleGuidedTimer() {
             guidedState.paused = !guidedState.paused;
-            if (guidedState.paused) stopSpeaking();
             document.getElementById('guided-play-pause-btn').textContent = guidedState.paused ? 'Reanudar' : 'Pausar';
         }
 
@@ -2648,95 +2554,17 @@
         function exitGuidedWorkout() {
             clearInterval(guidedState.intervalId);
             guidedState.active = false;
-            stopSpeaking();
             document.getElementById('guided-workout-overlay').classList.add('hidden');
         }
 
         function finishGuidedWorkout() {
             exitGuidedWorkout();
             playFinishChime();
-            speak('¡Sesión terminada! Excelente trabajo.');
             const focusNames = appState.selectedFocuses
                 .map(id => FOCUS_OPTIONS.find(f => f.id === id)?.label)
                 .filter(Boolean)
                 .join(' + ');
             completeWorkout(`${focusNames} (${appState.availableMinutes} min)`);
-        }
-
-        // ==========================================
-        // VOZ GUÍA (síntesis de voz del dispositivo)
-        // ==========================================
-        let voiceCache = null;
-
-        function pickSpanishVoice() {
-            if (!('speechSynthesis' in window)) return null;
-            const voices = window.speechSynthesis.getVoices() || [];
-            if (!voices.length) return null;
-            const norm = l => (l || '').replace('_', '-').toLowerCase();
-            for (const pref of ['es-ar', 'es-us', 'es-mx', 'es-419', 'es-es']) {
-                const v = voices.find(x => norm(x.lang) === pref);
-                if (v) return v;
-            }
-            return voices.find(x => norm(x.lang).startsWith('es')) || null;
-        }
-
-        if ('speechSynthesis' in window) {
-            window.speechSynthesis.onvoiceschanged = () => { voiceCache = pickSpanishVoice(); };
-        }
-
-        function speechify(text) {
-            return String(text || '')
-                .replace(/(\d+)\s+-\s+(\d+)/g, '$1 a $2')
-                .replace(/\breps\b/gi, 'repeticiones')
-                .replace(/\bseg\b/gi, 'segundos')
-                .replace(/\bmin\b/gi, 'minutos');
-        }
-
-        function speak(text) {
-            if (!appState.voiceEnabled || !text || !('speechSynthesis' in window)) return;
-            try {
-                window.speechSynthesis.cancel();
-                const u = new SpeechSynthesisUtterance(speechify(text));
-                const v = voiceCache || (voiceCache = pickSpanishVoice());
-                if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = 'es-AR'; }
-                u.rate = 1.02;
-                window.speechSynthesis.speak(u);
-            } catch (e) {}
-        }
-
-        function stopSpeaking() {
-            try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) {}
-        }
-
-        function toggleVoice() {
-            appState.voiceEnabled = !appState.voiceEnabled;
-            if (appState.voiceEnabled) speak('Voz activada');
-            else stopSpeaking();
-            saveToStorage();
-            renderVoiceButtons();
-            showToast(appState.voiceEnabled ? '🔊 Voz activada' : '🔇 Voz silenciada');
-        }
-
-        function renderVoiceButtons() {
-            document.querySelectorAll('.voice-toggle-btn').forEach(b => {
-                b.textContent = appState.voiceEnabled ? '🔊' : '🔇';
-                b.title = appState.voiceEnabled ? 'Silenciar voz' : 'Activar voz';
-            });
-        }
-
-        function announceGuidedStep(step) {
-            if (!step || !step.ex) return;
-            if (step.type === 'prep') {
-                speak(`Prepárate. Arrancamos en un minuto con ${step.ex.name}. ${step.ex.tip || ''}`);
-            } else if (step.type === 'work') {
-                speak(`${step.ex.name}. ${step.ex.reps}. ${step.ex.tip || ''}`);
-            } else {
-                speak(`Descanso de ${step.duration} segundos. Lo que sigue: ${step.ex.name}.`);
-            }
-        }
-
-        function escapeHtml(t) {
-            return String(t || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         }
 
         // Audio Web API
@@ -2938,7 +2766,7 @@
                 phaseTag: '3 vueltas',
                 styleNote: ex.tip,
                 rounds: 3,
-                items: [{ ...ex, rest: appState.restMode === 'auto' ? 40 : appState.restMode }]
+                items: [{ ...ex, rest: 40 }]
             }];
             startGuidedWorkout();
         }
@@ -3050,28 +2878,27 @@
             `).join('');
         }
 
-        const YT_FOLDERS = [
-            ['Calentamiento', '🔥'], ['Pecho', '🛡️'], ['Espalda', '🦅'], ['Brazos', '💪'],
-            ['Piernas', '🦵'], ['Abdomen', '⚡'], ['Full Body', '🏋️'], ['Cardio', '🏃']
-        ];
-        const openYtFolders = new Set();
+        function renderYoutubeLibrary() {
+            const container = document.getElementById('youtube-list');
+            if (!container) return;
 
-        function ytFolderOf(vid) {
-            return YT_FOLDERS.some(f => f[0] === vid.focusTag) ? vid.focusTag : 'Otros';
-        }
+            if (appState.youtubeWorkouts.length === 0) {
+                container.innerHTML = `<p class="text-xs text-zinc-500 col-span-2 py-4 text-center">Aún no has cargado videos de YouTube.</p>`;
+                return;
+            }
 
-        function ytVideoCardHtml(vid) {
-            return `
-                <div class="bg-zinc-900/60 border border-zinc-800 rounded-2xl overflow-hidden flex flex-col justify-between">
+            container.innerHTML = appState.youtubeWorkouts.map(vid => `
+                <div class="bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden flex flex-col justify-between">
                     <div class="relative aspect-video bg-zinc-900 cursor-pointer group" onclick="playYoutubeWorkout('${vid.id}')">
-                        <img src="https://img.youtube.com/vi/${vid.videoId}/hqdefault.jpg" alt="${escapeHtml(vid.title)}" class="w-full h-full object-cover opacity-85 group-hover:opacity-100 transition">
+                        <img src="https://img.youtube.com/vi/${vid.videoId}/hqdefault.jpg" alt="${vid.title}" class="w-full h-full object-cover opacity-85 group-hover:opacity-100 transition">
                         <div class="absolute inset-0 bg-black/40 flex items-center justify-center">
                             <div class="w-12 h-12 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition">▶</div>
                         </div>
+                        <span class="absolute top-2 left-2 bg-red-600/90 text-white text-[10px] font-extrabold uppercase px-2 py-0.5 rounded">${vid.focusTag || 'Rutina'}</span>
                         <span class="absolute bottom-2 right-2 bg-black/80 text-white font-mono text-[11px] font-bold px-2 py-0.5 rounded">${vid.minutes} min</span>
                     </div>
-                    <div class="p-3 flex items-center justify-between gap-2">
-                        <h4 class="text-sm font-extrabold text-white line-clamp-1">${escapeHtml(vid.title)}</h4>
+                    <div class="p-3.5 flex items-center justify-between gap-2">
+                        <h4 class="text-sm font-extrabold text-white line-clamp-1">${vid.title}</h4>
                         <div class="flex items-center gap-1.5 shrink-0">
                             <button type="button" onclick="addToYtQueue('${vid.id}')" class="px-2.5 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700 text-xs font-extrabold">+ A la Fila</button>
                             <button type="button" onclick="playYoutubeWorkout('${vid.id}')" class="px-2.5 py-1.5 rounded-xl bg-white text-obsidian text-xs font-black">▶</button>
@@ -3079,65 +2906,7 @@
                         </div>
                     </div>
                 </div>
-            `;
-        }
-
-        function renderYoutubeLibrary() {
-            const container = document.getElementById('youtube-list');
-            if (!container) return;
-            container.className = 'space-y-3';
-
-            if (appState.youtubeWorkouts.length === 0) {
-                container.innerHTML = `<p class="text-xs text-zinc-500 py-4 text-center">Aún no has cargado videos de YouTube.</p>`;
-                return;
-            }
-
-            const groups = {};
-            appState.youtubeWorkouts.forEach(v => {
-                const tag = ytFolderOf(v);
-                (groups[tag] = groups[tag] || []).push(v);
-            });
-
-            container.innerHTML = [...YT_FOLDERS, ['Otros', '📁']]
-                .filter(([tag]) => groups[tag] && groups[tag].length)
-                .map(([tag, icon]) => {
-                    const vids = groups[tag];
-                    const mins = vids.reduce((acc, v) => acc + (v.minutes || 0), 0);
-                    return `
-                        <details class="group bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden" ${openYtFolders.has(tag) ? 'open' : ''} ontoggle="onYtFolderToggle(this, '${tag}')">
-                            <summary class="list-none cursor-pointer select-none px-4 py-3 flex items-center justify-between gap-2 hover:bg-zinc-900/70 transition">
-                                <div class="flex items-center gap-3 min-w-0">
-                                    <span class="text-2xl leading-none">${icon}</span>
-                                    <div class="min-w-0">
-                                        <h4 class="text-sm font-black text-white">${tag}</h4>
-                                        <p class="text-[11px] font-mono text-zinc-400">${vids.length} ${vids.length === 1 ? 'video' : 'videos'} · ${mins} min</p>
-                                    </div>
-                                </div>
-                                <div class="flex items-center gap-2 shrink-0">
-                                    <button type="button" onclick="event.preventDefault(); event.stopPropagation(); addFolderToYtQueue('${tag}')" class="px-2.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-[11px] font-extrabold transition">+ Toda la carpeta</button>
-                                    <span class="text-zinc-400 text-xs transition group-open:rotate-180">▼</span>
-                                </div>
-                            </summary>
-                            <div class="p-3 pt-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                ${vids.map(ytVideoCardHtml).join('')}
-                            </div>
-                        </details>
-                    `;
-                }).join('');
-        }
-
-        function onYtFolderToggle(el, tag) {
-            if (el.open) openYtFolders.add(tag);
-            else openYtFolders.delete(tag);
-        }
-
-        function addFolderToYtQueue(tag) {
-            const ids = appState.youtubeWorkouts.filter(v => ytFolderOf(v) === tag).map(v => v.id);
-            if (!ids.length) return;
-            appState.ytQueue.push(...ids);
-            saveToStorage();
-            renderYtQueue();
-            showToast(`➕ ${ids.length} ${ids.length === 1 ? 'video' : 'videos'} de ${tag} añadidos a la fila`);
+            `).join('');
         }
 
         let currentActiveYtVideo = null;
@@ -3169,8 +2938,6 @@
         function loadYtSessionVideo(index, resetTimer = false) {
             const vid = activeYtSessionList[index];
             if (!vid) return;
-            clearInterval(ytRest.intervalId);
-            ytRest.active = false;
 
             activeYtSessionIndex = index;
             currentActiveYtVideo = vid;
@@ -3203,7 +2970,18 @@
                 ? `&origin=${encodeURIComponent(window.location.origin)}`
                 : '';
 
-            mountYtPlayer(vid, originParam);
+            wrapper.innerHTML = `
+                <iframe
+                    id="yt-iframe"
+                    class="w-full h-full"
+                    src="https://www.youtube-nocookie.com/embed/${vid.videoId}?autoplay=1&rel=0&modestbranding=1&playsinline=1${originParam}"
+                    title="${vid.title.replace(/"/g, '&quot;')}"
+                    frameborder="0"
+                    referrerpolicy="strict-origin-when-cross-origin"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    allowfullscreen>
+                </iframe>
+            `;
 
             box.classList.remove('hidden');
 
@@ -3225,151 +3003,11 @@
         }
 
         function nextYtQueueVideo() {
-            if (ytRest.active) { endYtRest(); return; }
-            if (activeYtSessionIndex < activeYtSessionList.length - 1) startYtRest();
-        }
-
-        // --- Reproductor con detección de fin de video (API de YouTube) ---
-        let ytPlayer = null;
-        let ytApiPromise = null;
-        let ytMountToken = 0;
-        const ytRest = { intervalId: null, secondsLeft: 0, paused: false, active: false };
-
-        function loadYtApi() {
-            if (window.YT && window.YT.Player) return Promise.resolve();
-            if (ytApiPromise) return ytApiPromise;
-            ytApiPromise = new Promise(resolve => {
-                const prev = window.onYouTubeIframeAPIReady;
-                window.onYouTubeIframeAPIReady = () => {
-                    if (typeof prev === 'function') { try { prev(); } catch (e) {} }
-                    resolve();
-                };
-                const tag = document.createElement('script');
-                tag.src = 'https://www.youtube.com/iframe_api';
-                tag.onerror = () => resolve();
-                document.head.appendChild(tag);
-                setTimeout(resolve, 6000);
-            });
-            return ytApiPromise;
-        }
-
-        function destroyYtPlayer() {
-            if (ytPlayer && typeof ytPlayer.destroy === 'function') {
-                try { ytPlayer.destroy(); } catch (e) {}
-            }
-            ytPlayer = null;
-        }
-
-        function mountYtPlayer(vid, originParam) {
-            const wrapper = document.getElementById('yt-embed-wrapper');
-            destroyYtPlayer();
-            const token = ++ytMountToken;
-            wrapper.innerHTML = '<div id="yt-player-el" class="w-full h-full"></div>';
-
-            const fallbackIframe = () => {
-                wrapper.innerHTML = `
-                    <iframe id="yt-iframe" class="w-full h-full"
-                        src="https://www.youtube-nocookie.com/embed/${vid.videoId}?autoplay=1&rel=0&modestbranding=1&playsinline=1${originParam}"
-                        title="${escapeHtml(vid.title)}" frameborder="0" referrerpolicy="strict-origin-when-cross-origin"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                        allowfullscreen></iframe>`;
-            };
-
-            if (window.location.protocol === 'file:') { fallbackIframe(); return; }
-
-            loadYtApi().then(() => {
-                if (token !== ytMountToken) return;
-                if (!(window.YT && window.YT.Player)) { fallbackIframe(); return; }
-                try {
-                    ytPlayer = new YT.Player('yt-player-el', {
-                        width: '100%',
-                        height: '100%',
-                        videoId: vid.videoId,
-                        host: 'https://www.youtube-nocookie.com',
-                        playerVars: { autoplay: 1, rel: 0, modestbranding: 1, playsinline: 1, origin: window.location.origin },
-                        events: { onStateChange: onYtStateChange }
-                    });
-                } catch (e) {
-                    fallbackIframe();
-                }
-            });
-        }
-
-        function onYtStateChange(e) {
-            if (e.data !== 0) return; // 0 = video terminado
             if (activeYtSessionIndex < activeYtSessionList.length - 1) {
-                startYtRest();
-            } else {
                 playFinishChime();
-                speak('¡Terminaste todos los videos! Tocá finalizar para registrar tu avance.');
-                showToast('✅ Fila terminada. Registrá tu avance');
+                loadYtSessionVideo(activeYtSessionIndex + 1, false);
+                showToast(`▶ Pasando al video ${activeYtSessionIndex + 1} de ${activeYtSessionList.length}`);
             }
-        }
-
-        function startYtRest() {
-            const next = activeYtSessionList[activeYtSessionIndex + 1];
-            if (!next) return;
-            destroyYtPlayer();
-            ytMountToken++;
-            clearInterval(ytRest.intervalId);
-            ytRest.active = true;
-            ytRest.paused = false;
-            ytRest.secondsLeft = appState.ytRestSec || 30;
-
-            const wrapper = document.getElementById('yt-embed-wrapper');
-            wrapper.innerHTML = `
-                <div class="w-full h-full flex flex-col items-center justify-center gap-3 p-4 text-center bg-zinc-950">
-                    <span class="text-[11px] font-black uppercase tracking-widest px-3 py-1 rounded-full bg-zinc-800 text-zinc-200 border border-zinc-700">🌬️ Descanso entre videos</span>
-                    <div id="yt-rest-timer" class="font-mono text-5xl sm:text-6xl font-black text-white tabular-nums">${formatTime(ytRest.secondsLeft)}</div>
-                    <p class="text-xs text-zinc-400">Siguiente: <strong class="text-white">${escapeHtml(next.title)}</strong></p>
-                    <div class="flex flex-wrap items-center justify-center gap-2">
-                        <button type="button" onclick="adjustYtRest(-10)" class="px-3 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-xs font-mono text-zinc-300">-10s</button>
-                        <button type="button" onclick="adjustYtRest(15)" class="px-3 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-xs font-mono text-zinc-300">+15s</button>
-                        <button type="button" id="yt-rest-pause-btn" onclick="toggleYtRestPause()" class="px-3 py-1 rounded-lg bg-zinc-800 text-xs font-bold text-white">Pausar</button>
-                        <button type="button" onclick="endYtRest()" class="px-3 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-black text-white">Saltar descanso →</button>
-                    </div>
-                </div>`;
-
-            const nextBtn = document.getElementById('yt-next-queue-btn');
-            if (nextBtn) nextBtn.textContent = 'Saltar descanso →';
-
-            speak(`Descanso de ${ytRest.secondsLeft} segundos. Lo que sigue: ${next.title}`);
-
-            ytRest.intervalId = setInterval(() => {
-                if (ytRest.paused) return;
-                ytRest.secondsLeft--;
-                const el = document.getElementById('yt-rest-timer');
-                if (el) el.textContent = formatTime(Math.max(0, ytRest.secondsLeft));
-                const secs = ytRest.secondsLeft;
-                if (secs === 10) speak('10 segundos');
-                if (secs <= 3 && secs > 0) { playBeep(660, 0.08, 1); speak(String(secs)); }
-                if (secs <= 0) endYtRest();
-            }, 1000);
-        }
-
-        function endYtRest() {
-            clearInterval(ytRest.intervalId);
-            if (!ytRest.active) return;
-            ytRest.active = false;
-            const nextIdx = activeYtSessionIndex + 1;
-            if (!activeYtSessionList[nextIdx]) return;
-            playFinishChime();
-            loadYtSessionVideo(nextIdx, false);
-            speak(`Vamos: ${activeYtSessionList[nextIdx].title}`);
-            showToast(`▶ Video ${nextIdx + 1} de ${activeYtSessionList.length}`);
-        }
-
-        function adjustYtRest(delta) {
-            ytRest.secondsLeft = Math.max(3, ytRest.secondsLeft + delta);
-            const el = document.getElementById('yt-rest-timer');
-            if (el) el.textContent = formatTime(ytRest.secondsLeft);
-        }
-
-        function toggleYtRestPause() {
-            ytRest.paused = !ytRest.paused;
-            if (ytRest.paused) stopSpeaking();
-            const b = document.getElementById('yt-rest-pause-btn');
-            if (b) b.textContent = ytRest.paused ? 'Reanudar' : 'Pausar';
         }
 
         function openYoutubePopupWindow() {
@@ -3393,11 +3031,6 @@
         function closeYoutubePlayer() {
             clearInterval(ytStopwatch.intervalId);
             ytStopwatch.running = false;
-            clearInterval(ytRest.intervalId);
-            ytRest.active = false;
-            destroyYtPlayer();
-            ytMountToken++;
-            stopSpeaking();
             const wrapper = document.getElementById('yt-embed-wrapper');
             if (wrapper) wrapper.innerHTML = '';
             document.getElementById('yt-active-player-box').classList.add('hidden');
@@ -4193,7 +3826,6 @@
             renderFavoritesLibrary();
             renderYoutubeLibrary();
             renderYtQueue();
-            renderVoiceButtons();
         }
 
         function scheduleCloudSave() {
