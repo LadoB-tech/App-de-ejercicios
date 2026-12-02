@@ -172,13 +172,20 @@
                 <div class="w-9 h-9 rounded-xl bg-red-600 flex items-center justify-center font-black text-white tracking-tighter text-lg shadow-lg shadow-red-600/20">
                     K//
                 </div>
-                <div>
+                <div class="hidden sm:block">
                     <h1 class="font-black text-lg tracking-tight leading-none text-white">KINETIC<span class="text-red-500">.</span></h1>
                     <p class="text-[11px] text-zinc-400 font-medium tracking-wider uppercase mt-0.5">Progresión Diaria</p>
                 </div>
             </div>
 
             <div class="flex items-center gap-2">
+                <!-- Botón de Cuenta / Sincronización en la Nube -->
+                <button id="auth-btn" onclick="handleAuthButton()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 px-2.5 py-1.5 rounded-full transition active:scale-95" title="Sin iniciar sesión: se guarda solo en este dispositivo">
+                    <span id="auth-icon" class="text-xs leading-none flex items-center">☁️</span>
+                    <span id="auth-label" class="text-xs font-bold text-zinc-200">Entrar</span>
+                    <span id="sync-dot" class="w-2 h-2 rounded-full bg-zinc-500"></span>
+                </button>
+
                 <!-- Badge de Nivel Progresivo -->
                 <button onclick="openProgressionModal()" class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 px-3 py-1.5 rounded-full transition active:scale-95" title="Ver progresión">
                     <span class="text-xs">📈</span>
@@ -972,6 +979,9 @@
         </div>
     </div>
 
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
     <script>
         // ==========================================
         // 1. ILUSTRACIONES SVG ANIMADAS
@@ -1798,30 +1808,14 @@
             renderYoutubeLibrary();
             renderYtQueue();
             initProgressPhotosDB();
+            initCloudSync();
         });
 
         function loadFromStorage() {
             try {
                 const saved = localStorage.getItem('kinetic_fitness_v3');
                 if (saved) {
-                    const parsed = JSON.parse(saved);
-                    if (parsed.workoutStyle) appState.workoutStyle = parsed.workoutStyle;
-                    if (Array.isArray(parsed.selectedFocuses) && parsed.selectedFocuses.length > 0) {
-                        appState.selectedFocuses = parsed.selectedFocuses;
-                    }
-                    if (typeof parsed.includeWarmup === 'boolean') appState.includeWarmup = parsed.includeWarmup;
-                    if (parsed.warmupMinutes) appState.warmupMinutes = parsed.warmupMinutes;
-                    if (parsed.availableMinutes) appState.availableMinutes = parsed.availableMinutes;
-                    if (parsed.equipment) appState.equipment = parsed.equipment;
-                    if (parsed.manualLevel) appState.manualLevel = parsed.manualLevel;
-                    if (typeof parsed.tipIndex === 'number') appState.tipIndex = parsed.tipIndex;
-                    if (Array.isArray(parsed.favoriteIds)) appState.favoriteIds = parsed.favoriteIds;
-                    if (Array.isArray(parsed.customExercises)) appState.customExercises = parsed.customExercises;
-                    if (Array.isArray(parsed.youtubeWorkouts)) appState.youtubeWorkouts = parsed.youtubeWorkouts;
-                    if (Array.isArray(parsed.ytQueue)) appState.ytQueue = parsed.ytQueue;
-                    if (parsed.streakData) {
-                        appState.streakData = { ...appState.streakData, ...parsed.streakData };
-                    }
+                    applyState(JSON.parse(saved));
                 }
                 document.getElementById('warmup-toggle').checked = appState.includeWarmup;
                 const progSel = document.getElementById('prog-manual-select');
@@ -1831,9 +1825,42 @@
             }
         }
 
+        // Aplica un estado guardado (local o de la nube) sobre appState
+        function applyState(parsed) {
+            if (!parsed) return;
+            if (parsed.workoutStyle) appState.workoutStyle = parsed.workoutStyle;
+            if (Array.isArray(parsed.selectedFocuses) && parsed.selectedFocuses.length > 0) {
+                appState.selectedFocuses = parsed.selectedFocuses;
+            }
+            if (typeof parsed.includeWarmup === 'boolean') appState.includeWarmup = parsed.includeWarmup;
+            if (parsed.warmupMinutes) appState.warmupMinutes = parsed.warmupMinutes;
+            if (parsed.availableMinutes) appState.availableMinutes = parsed.availableMinutes;
+            if (parsed.equipment) appState.equipment = parsed.equipment;
+            if (parsed.manualLevel) appState.manualLevel = parsed.manualLevel;
+            if (typeof parsed.tipIndex === 'number') appState.tipIndex = parsed.tipIndex;
+            if (Array.isArray(parsed.favoriteIds)) appState.favoriteIds = parsed.favoriteIds;
+            if (Array.isArray(parsed.customExercises)) appState.customExercises = parsed.customExercises;
+            if (Array.isArray(parsed.youtubeWorkouts)) appState.youtubeWorkouts = parsed.youtubeWorkouts;
+            if (Array.isArray(parsed.ytQueue)) appState.ytQueue = parsed.ytQueue;
+            if (parsed.streakData) {
+                appState.streakData = { ...appState.streakData, ...parsed.streakData };
+                if (!Array.isArray(appState.streakData.history)) appState.streakData.history = [];
+            }
+            const wt = document.getElementById('warmup-toggle');
+            if (wt) wt.checked = appState.includeWarmup;
+            const ps = document.getElementById('prog-manual-select');
+            if (ps) ps.value = appState.manualLevel;
+        }
+
         function saveToStorage() {
             try {
-                localStorage.setItem('kinetic_fitness_v3', JSON.stringify({
+                localStorage.setItem('kinetic_fitness_v3', JSON.stringify(getStateSnapshot()));
+            } catch (e) {}
+            scheduleCloudSave();
+        }
+
+        function getStateSnapshot() {
+            return {
                     workoutStyle: appState.workoutStyle,
                     selectedFocuses: appState.selectedFocuses,
                     includeWarmup: appState.includeWarmup,
@@ -1847,8 +1874,7 @@
                     youtubeWorkouts: appState.youtubeWorkouts,
                     ytQueue: appState.ytQueue,
                     streakData: appState.streakData
-                }));
-            } catch (e) {}
+            };
         }
 
         // Calcula el Nivel Progresivo (1 a 4) y el incremento de segundos bajo tensión según sesiones completadas
@@ -3060,6 +3086,7 @@
             req.onsuccess = (e) => {
                 progressDB = e.target.result;
                 loadAndRenderWeeklyPhotos();
+                if (pendingPhotoSync) syncPhotosWithCloud();
             };
         }
 
@@ -3120,6 +3147,7 @@
                 const tx = progressDB.transaction('photos', 'readwrite');
                 tx.objectStore('photos').put(record);
                 tx.oncomplete = () => {
+                    uploadPhotoToCloud(record);
                     event.target.reset();
                     togglePhotoUploadForm();
                     loadAndRenderWeeklyPhotos();
@@ -3134,6 +3162,7 @@
             if (!progressDB) return;
             const tx = progressDB.transaction('photos', 'readwrite');
             tx.objectStore('photos').delete(id);
+            markPhotoDeletedInCloud(id);
             tx.oncomplete = () => {
                 loadAndRenderWeeklyPhotos();
                 showToast('Foto eliminada de la carpeta');
@@ -3631,6 +3660,270 @@
             if (e.target === document.getElementById('progression-modal')) closeProgressionModal();
             if (e.target === document.getElementById('workout-log-modal')) closeWorkoutLogModal();
         });
+
+        // ==========================================
+        // 10. SINCRONIZACIÓN EN LA NUBE (FIREBASE)
+        // ==========================================
+        const FIREBASE_CONFIG = {
+            apiKey: "AIzaSyAdgPeG-jTEach0OMIUSYC7n0tfSMpvFW0",
+            authDomain: "app-de-ejercicios-c8ebc.firebaseapp.com",
+            projectId: "app-de-ejercicios-c8ebc",
+            storageBucket: "app-de-ejercicios-c8ebc.firebasestorage.app",
+            messagingSenderId: "13918170508",
+            appId: "1:13918170508:web:a42f5bf814d57efac73aa9"
+        };
+
+        let fbAuth = null;
+        let fbDb = null;
+        let cloudUser = null;
+        let cloudUnsub = null;
+        let cloudSaveTimer = null;
+        let applyingRemote = false;
+        let lastCloudJson = null;
+        let pendingPhotoSync = false;
+        let currentSyncState = 'local';
+
+        function initCloudSync() {
+            try {
+                if (!window.firebase) { setSyncStatus('offline'); return; }
+                firebase.initializeApp(FIREBASE_CONFIG);
+                fbAuth = firebase.auth();
+                fbDb = firebase.firestore();
+                fbAuth.getRedirectResult().catch(() => {});
+                fbAuth.onAuthStateChanged(onCloudAuthChanged);
+            } catch (e) {
+                console.warn('Firebase no disponible:', e);
+                setSyncStatus('offline');
+            }
+        }
+
+        function handleAuthButton() {
+            if (!fbAuth) {
+                showToast('No se pudo conectar con la nube. Revisá tu conexión.');
+                return;
+            }
+            if (cloudUser) {
+                if (window.confirm('¿Cerrar sesión? Tus datos quedan guardados en la nube y en este dispositivo.')) {
+                    fbAuth.signOut();
+                    showToast('Sesión cerrada');
+                }
+                return;
+            }
+            const provider = new firebase.auth.GoogleAuthProvider();
+            fbAuth.signInWithPopup(provider).catch(err => {
+                const code = err && err.code;
+                if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+                    fbAuth.signInWithRedirect(provider);
+                } else if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+                    showToast('No se pudo iniciar sesión (' + (code || 'error') + ')');
+                }
+            });
+        }
+
+        async function onCloudAuthChanged(user) {
+            if (cloudUnsub) { cloudUnsub(); cloudUnsub = null; }
+            cloudUser = user;
+            lastCloudJson = null;
+            renderAuthButton();
+            if (!user) { setSyncStatus('local'); return; }
+
+            setSyncStatus('saving');
+            const ref = fbDb.collection('users').doc(user.uid);
+            const linkKey = 'kinetic_cloud_linked_' + user.uid;
+            let firstLink = true;
+            try { firstLink = !localStorage.getItem(linkKey); } catch (e) {}
+
+            try {
+                const snap = await ref.get();
+                const raw = snap.exists ? (snap.data() || {}).data : null;
+                const remote = raw ? JSON.parse(raw) : null;
+
+                if (remote) {
+                    // Primera vez en este dispositivo: suma lo local a lo de la nube. Después, manda la nube.
+                    const merged = firstLink ? mergeStates(remote, getStateSnapshot()) : remote;
+                    lastCloudJson = raw;
+                    applyRemoteState(merged);
+                    await pushStateToCloud();
+                } else {
+                    await pushStateToCloud();
+                }
+                try { localStorage.setItem(linkKey, '1'); } catch (e) {}
+
+                cloudUnsub = ref.onSnapshot(s => {
+                    if (s.metadata.hasPendingWrites || !s.exists) return;
+                    const d = s.data();
+                    if (!d || !d.data || d.data === lastCloudJson) return;
+                    try {
+                        lastCloudJson = d.data;
+                        applyRemoteState(JSON.parse(d.data));
+                        showToast('☁️ Datos actualizados desde otro dispositivo');
+                    } catch (e) {}
+                });
+
+                syncPhotosWithCloud();
+                setSyncStatus('synced');
+                showToast(`☁️ Sesión iniciada: ${user.displayName || user.email || 'tu cuenta'}`);
+            } catch (e) {
+                console.warn('Error de sincronización:', e);
+                setSyncStatus('error');
+                showToast('Error al sincronizar (' + (e.code || 'revisá las reglas de Firestore') + ')');
+            }
+        }
+
+        function mergeStates(remote, local) {
+            const m = JSON.parse(JSON.stringify(remote));
+            const unionById = (a, b) => {
+                a = Array.isArray(a) ? a : [];
+                b = Array.isArray(b) ? b : [];
+                const seen = new Set(a.map(x => x && x.id));
+                return [...a, ...b.filter(x => x && !seen.has(x.id))];
+            };
+            m.customExercises = unionById(remote.customExercises, local.customExercises);
+            m.youtubeWorkouts = unionById(remote.youtubeWorkouts, local.youtubeWorkouts);
+            m.favoriteIds = [...new Set([...(remote.favoriteIds || []), ...(local.favoriteIds || [])])];
+
+            const rs = remote.streakData || {};
+            const ls = local.streakData || {};
+            const seenH = new Set();
+            const history = [...(rs.history || []), ...(ls.history || [])]
+                .filter(h => {
+                    const k = (h.timestamp || '') + '|' + h.date + '|' + h.focusLabel;
+                    if (seenH.has(k)) return false;
+                    seenH.add(k);
+                    return true;
+                })
+                .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+                .slice(0, 40);
+            const useLocal = (ls.lastWorkoutDate || '') > (rs.lastWorkoutDate || '');
+            m.streakData = {
+                currentStreak: (useLocal ? ls.currentStreak : rs.currentStreak) || 0,
+                lastWorkoutDate: (useLocal ? ls.lastWorkoutDate : rs.lastWorkoutDate) || null,
+                bestStreak: Math.max(rs.bestStreak || 0, ls.bestStreak || 0),
+                history
+            };
+            return m;
+        }
+
+        function applyRemoteState(obj) {
+            applyingRemote = true;
+            try {
+                applyState(obj);
+                validateStreakContinuity();
+                try { localStorage.setItem('kinetic_fitness_v3', JSON.stringify(getStateSnapshot())); } catch (e) {}
+                refreshAllUI();
+            } finally {
+                applyingRemote = false;
+            }
+        }
+
+        function refreshAllUI() {
+            renderAllSelectors();
+            updateProgressionUI();
+            renderTip();
+            renderWeekCalendar();
+            updateStreakUI();
+            generateRoutine();
+            renderFavoritesLibrary();
+            renderYoutubeLibrary();
+            renderYtQueue();
+        }
+
+        function scheduleCloudSave() {
+            if (!cloudUser || applyingRemote || !fbDb) return;
+            setSyncStatus('saving');
+            clearTimeout(cloudSaveTimer);
+            cloudSaveTimer = setTimeout(pushStateToCloud, 800);
+        }
+
+        async function pushStateToCloud() {
+            if (!cloudUser || !fbDb) return;
+            const json = JSON.stringify(getStateSnapshot());
+            if (json === lastCloudJson) { setSyncStatus('synced'); return; }
+            setSyncStatus('saving');
+            try {
+                await fbDb.collection('users').doc(cloudUser.uid).set({
+                    data: json,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                lastCloudJson = json;
+                setSyncStatus('synced');
+            } catch (e) {
+                console.warn('No se pudo guardar en la nube:', e);
+                setSyncStatus('error');
+            }
+        }
+
+        // --- Fotos en la nube ---
+        function photosCollection() {
+            return fbDb.collection('users').doc(cloudUser.uid).collection('photos');
+        }
+
+        function uploadPhotoToCloud(record) {
+            if (!cloudUser || !fbDb || !record || !record.imageData) return;
+            if (record.imageData.length > 1000000) {
+                showToast('⚠️ La foto es muy pesada para la nube; quedó guardada solo en este dispositivo');
+                return;
+            }
+            photosCollection().doc(record.id).set(record).catch(e => console.warn('Foto no subida:', e));
+        }
+
+        function markPhotoDeletedInCloud(id) {
+            if (!cloudUser || !fbDb) return;
+            photosCollection().doc(id).set({ id, deleted: true }).catch(e => console.warn(e));
+        }
+
+        function syncPhotosWithCloud() {
+            if (!cloudUser || !fbDb) return;
+            if (!progressDB) { pendingPhotoSync = true; return; }
+            pendingPhotoSync = false;
+            photosCollection().get().then(snap => {
+                const remote = {};
+                snap.forEach(d => { remote[d.id] = d.data(); });
+                const req = progressDB.transaction('photos', 'readonly').objectStore('photos').getAll();
+                req.onsuccess = () => {
+                    const local = req.result || [];
+                    const localIds = new Set(local.map(p => p.id));
+                    const wtx = progressDB.transaction('photos', 'readwrite');
+                    const store = wtx.objectStore('photos');
+                    Object.values(remote).forEach(p => {
+                        if (p.deleted) store.delete(p.id);
+                        else if (!localIds.has(p.id) && p.imageData) store.put(p);
+                    });
+                    local.forEach(p => { if (!remote[p.id]) uploadPhotoToCloud(p); });
+                    wtx.oncomplete = () => loadAndRenderWeeklyPhotos();
+                };
+            }).catch(e => console.warn('No se pudieron sincronizar las fotos:', e));
+        }
+
+        // --- Botón e indicador ---
+        function renderAuthButton() {
+            const icon = document.getElementById('auth-icon');
+            if (!icon) return;
+            if (cloudUser && cloudUser.photoURL) {
+                icon.innerHTML = `<img src="${cloudUser.photoURL}" alt="" referrerpolicy="no-referrer" class="w-5 h-5 rounded-full">`;
+            } else {
+                icon.textContent = cloudUser ? '👤' : '☁️';
+            }
+            setSyncStatus(currentSyncState);
+        }
+
+        function setSyncStatus(state) {
+            currentSyncState = state;
+            const map = {
+                local:   ['bg-zinc-500', 'Sin iniciar sesión: se guarda solo en este dispositivo', 'Entrar'],
+                saving:  ['bg-amber-400 animate-pulse', 'Guardando en la nube…', 'Guardando…'],
+                synced:  ['bg-emerald-500', '☁️ Sincronizado en la nube. Tocá para cerrar sesión.', 'Guardado'],
+                error:   ['bg-red-500', 'Error al sincronizar. Se reintenta en el próximo cambio.', 'Error'],
+                offline: ['bg-zinc-700', 'Nube no disponible (sin conexión)', 'Sin nube']
+            };
+            const [cls, title, label] = map[state] || map.local;
+            const dot = document.getElementById('sync-dot');
+            const btn = document.getElementById('auth-btn');
+            const lbl = document.getElementById('auth-label');
+            if (dot) dot.className = 'w-2 h-2 rounded-full ' + cls;
+            if (btn) btn.title = title;
+            if (lbl) lbl.textContent = (!cloudUser && state !== 'offline') ? 'Entrar' : label;
+        }
 
         let toastTimeout = null;
         function showToast(message) {
