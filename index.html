@@ -677,7 +677,7 @@
             </section>
         </div>
 
-    </main></main>
+    </main>
 
     <!-- ===================================================================== -->
     <!-- PANTALLA INMERSIVA DE ENTRENAMIENTO GUIADO ("COMENZAR")               -->
@@ -3268,8 +3268,7 @@
                 });
             }
 
-            const text = lines.join('
-');
+            const text = lines.join('\n');
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 navigator.clipboard.writeText(text).then(() => {
                     showToast('📋 Reporte copiado. ¡Pégalo en el chat de Gemini!');
